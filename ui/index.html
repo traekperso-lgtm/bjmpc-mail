@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BJMPC Mail</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Icônes (contour, style Fluent) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2-8h10l2 8"/><line x1="16" y1="16.5" x2="17" y2="16.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><line x1="16" y1="16" x2="20" y2="20"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5"/><path d="M4 12a8 8 0 0 1 14-5"/><polyline points="18 3 18 7 14 7"/><polyline points="6 21 6 17 10 17"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><polyline points="9 7 4 12 9 17"/><path d="M4 12h10a6 6 0 0 1 6 6"/></symbol>
+    <symbol id="i-replyall" viewBox="0 0 24 24"><polyline points="11 7 6 12 11 17"/><polyline points="7 7 2 12 7 17"/><path d="M6 12h8a6 6 0 0 1 6 6"/></symbol>
+    <symbol id="i-fwd" viewBox="0 0 24 24"><polyline points="15 7 20 12 15 17"/><path d="M20 12H10a6 6 0 0 0-6 6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/></symbol>
+    <symbol id="i-unread" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/><circle cx="19" cy="5" r="3" fill="currentColor"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11l-8 8a5 5 0 0 1-7-7l8-8a3 3 0 0 1 4 4l-8 8a1 1 0 0 1-2-2l7-7"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12L20 4l-4 16-4-6-8-2z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12"/><polyline points="7 11 12 16 17 11"/><line x1="5" y1="20" x2="19" y2="20"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 6 5 12 11 18"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><line x1="13" y1="7" x2="17" y2="11"/></symbol>
+  </svg>
+
+  <div id="app">
+    <header class="top">
+      <div class="brand"><span class="logo"><svg class="i"><use href="#i-mail"/></svg></span>BJMPC Mail</div>
+      <div class="search">
+        <label>
+          <svg class="i s"><use href="#i-search"/></svg>
+          <span class="sr">Rechercher</span>
+          <input id="search" type="search" placeholder="Rechercher dans tous les comptes et l’archive locale" autocomplete="off">
+        </label>
+      </div>
+      <div class="top-right">
+        <span id="sync-status" class="sync-status"></span>
+        <button id="btn-sync" class="icon-btn" title="Synchroniser maintenant" aria-label="Synchroniser maintenant"><svg class="i"><use href="#i-sync"/></svg></button>
+        <button id="btn-theme" class="icon-btn" aria-label="Changer de thème"><svg class="i"><use href="#i-moon"/></svg></button>
+      </div>
+    </header>
+
+    <main class="body">
+      <nav class="rail" aria-label="Applications">
+        <button class="rail-btn on" data-view="mail" title="Courrier" aria-label="Courrier"><svg class="i"><use href="#i-mail"/></svg></button>
+        <button class="rail-btn" data-view="agenda" title="Agenda" aria-label="Agenda"><svg class="i"><use href="#i-cal"/></svg></button>
+        <button class="rail-btn" data-view="contacts" title="Contacts" aria-label="Contacts"><svg class="i"><use href="#i-people"/></svg></button>
+        <button class="rail-btn" data-view="archive" title="Archive locale" aria-label="Archive locale"><svg class="i"><use href="#i-disk"/></svg></button>
+        <span class="grow"></span>
+        <button class="rail-btn" data-view="settings" title="Paramètres" aria-label="Paramètres" style="margin-bottom:8px"><svg class="i"><use href="#i-gear"/></svg></button>
+      </nav>
+
+      <div id="mail-view" style="display:contents">
+        <aside class="folders" id="folders" aria-label="Comptes et dossiers"></aside>
+        <section class="list" aria-label="Messages">
+          <div class="list-head">
+            <div class="row"><h1 id="list-title">Boîte unifiée</h1><span class="count" id="list-count"></span></div>
+            <div class="pills" role="tablist" aria-label="Filtres">
+              <button class="pill on" role="tab" data-filter="all">Tous</button>
+              <button class="pill" role="tab" data-filter="unread">Non lus</button>
+              <button class="pill" role="tab" data-filter="att">Pièces jointes</button>
+            </div>
+          </div>
+          <div class="msgs" id="msgs"></div>
+        </section>
+        <section class="reader" id="reader"></section>
+      </div>
+
+      <section class="page" id="page" style="display:none"></section>
+    </main>
+
+    <footer class="status">
+      <button id="st-archive" title="Ouvrir le dossier de l’archive"><svg class="i s"><use href="#i-disk"/></svg><span></span></button>
+      <span>Format : .eml + index SQLite</span>
+      <span>Disponible hors ligne</span>
+      <span class="grow"></span>
+      <span id="st-accounts"></span>
+    </footer>
+  </div>
+
+  <div id="overlay-root"></div>
+  <script src="app.js"></script>
+</body>
+</html>
