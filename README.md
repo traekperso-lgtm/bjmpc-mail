@@ -34,7 +34,11 @@ Raccourcis : `N` nouveau message · `R` répondre · `Maj+R` répondre à tous �
 
 Pour une version publiée : `git tag v0.1.0 && git push --tags` crée un brouillon de *Release* avec tous les installateurs.
 
-> Les installateurs ne sont pas signés : Windows SmartScreen affichera « Windows a protégé votre ordinateur » › **Informations complémentaires** › **Exécuter quand même**.
+### Signature « BJMPC Informatique »
+
+Les installateurs Windows sont signés avec le certificat **BJMPC Informatique** dès que le secret `BJMPC_CERT_PFX` existe dans le dépôt (*Settings › Secrets and variables › Actions*). Ce certificat est auto-signé : chez le client, lancez une fois `certificat/Installer-certificat-BJMPC.cmd` (fourni avec les installateurs) pour que Windows le reconnaisse — l'installateur affiche alors « Éditeur vérifié : BJMPC Informatique » et n'est plus bloqué par SmartScreen. Détails : `certificat/LISEZMOI-certificat.txt`.
+
+Sans le certificat installé, SmartScreen affiche « Windows a protégé votre ordinateur » › **Informations complémentaires** › **Exécuter quand même**.
 
 ### Compiler sur son PC
 

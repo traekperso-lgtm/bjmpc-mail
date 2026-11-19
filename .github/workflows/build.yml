@@ -43,6 +43,33 @@ jobs:
       - name: Tests du moteur
         run: cargo test -p bjmpc-mail-core
 
+      - name: Vérification des scripts PowerShell
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem -Recurse -Include *.ps1 -Path certificat) {
+            $e = $null; [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e) { $e | ForEach-Object { Write-Output "::error file=$($f.Name)::$($_.Message)" }; exit 1 }
+          }
+
+      - name: Certificat de signature BJMPC Informatique
+        id: cert
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          BJMPC_CERT_PFX: ${{ secrets.BJMPC_CERT_PFX }}
+        run: |
+          if (-not $env:BJMPC_CERT_PFX) {
+            Write-Output '::warning::Secret BJMPC_CERT_PFX absent : installateurs NON signés (voir certificat/LISEZMOI-certificat.txt).'
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'bjmpc.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:BJMPC_CERT_PFX))
+          $pw = ConvertTo-SecureString 'BJMPC-Informatique' -AsPlainText -Force
+          Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw | Out-Null
+          Remove-Item $pfx
+          'args=--config src-tauri/tauri.signature.json' >> $env:GITHUB_OUTPUT
+
       - name: Compilation et installateurs
         uses: tauri-apps/tauri-action@v0
         env:
@@ -52,6 +79,22 @@ jobs:
           releaseName: "BJMPC Mail ${{ github.ref_name }}"
           releaseBody: "Installateurs Windows et Linux de BJMPC Mail."
           releaseDraft: true
+          args: ${{ steps.cert.outputs.args }}
+
+      - name: Vérification des signatures
+        if: matrix.platform == 'windows-latest' && steps.cert.outputs.args != ''
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem target/release/bundle -Recurse -Include *.exe, *.msi) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            Write-Output ("{0} : {1} ({2})" -f $f.Name, $s.SignerCertificate.Subject, $s.Status)
+            if (-not $s.SignerCertificate) { Write-Output "::error::$($f.Name) n'est pas signé"; exit 1 }
+          }
+
+      - name: Kit certificat avec les installateurs
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: Copy-Item certificat/* target/release/bundle/nsis/
 
       - name: Installateurs (artefacts)
         uses: actions/upload-artifact@v4
@@ -59,6 +102,9 @@ jobs:
           name: bjmpc-mail-${{ matrix.platform }}
           path: |
             target/release/bundle/nsis/*.exe
+            target/release/bundle/nsis/Installer-certificat-BJMPC.*
+            target/release/bundle/nsis/LISEZMOI-certificat.txt
+            target/release/bundle/nsis/BJMPC-Informatique.cer
             target/release/bundle/msi/*.msi
             target/release/bundle/deb/*.deb
             target/release/bundle/rpm/*.rpm
