@@ -141,14 +141,26 @@ function listTitle() {
   }
   return "";
 }
+let listRequest = 0, readerRequest = 0;
 async function loadMessages({ keepSelection = true } = {}) {
+  const request = ++listRequest;
   $("#list-title").textContent = listTitle();
-  if (S.sel.kind === "drafts" && !S.search.trim()) return renderDrafts();
-  S.messages = await api("list_messages", { query: currentQuery() }, { quiet: true }).catch(() => []);
-  renderList();
-  if (!keepSelection || (S.current && !S.messages.some((m) => m.id === S.current.id) && S.sel.kind !== "archive")) {
-    if (!keepSelection) { S.current = null; renderReader(); }
+  if (!keepSelection) {
+    ++readerRequest;
+    S.current = null;
+    S.messages = [];
+    $("#msgs").innerHTML = "";
+    $("#list-count").textContent = "";
+    renderReader();
   }
+  if (S.sel.kind === "drafts" && !S.search.trim()) {
+    S.messages = [];
+    return renderDrafts(request);
+  }
+  const messages = await api("list_messages", { query: currentQuery() }, { quiet: true }).catch(() => []);
+  if (request !== listRequest) return;
+  S.messages = messages;
+  renderList();
 }
 
 // ---------------------------------------------------------------- volet dossiers
@@ -236,8 +248,9 @@ $$(".pill").forEach((p) => p.addEventListener("click", () => {
 }));
 $("#search").addEventListener("input", debounce((e) => { S.search = e.target.value; S.limit = 200; loadMessages(); }, 250));
 
-async function renderDrafts() {
+async function renderDrafts(request) {
   const drafts = await api("drafts", {}, { quiet: true }).catch(() => []);
+  if (request !== listRequest) return;
   $("#list-count").textContent = `${drafts.length} brouillon${drafts.length > 1 ? "s" : ""}`;
   $("#msgs").innerHTML = drafts.length
     ? drafts.map((d) => `<button class="msg" data-draft="${d.id}">
@@ -250,7 +263,9 @@ async function renderDrafts() {
 
 // ---------------------------------------------------------------- lecture
 async function openMessage(id) {
+  const request = ++readerRequest;
   const d = await api("get_message", { id });
+  if (request !== readerRequest) return;
   S.current = d;
   $$(".msg").forEach((x) => x.classList.toggle("on", Number(x.dataset.id) === id));
   renderReader();
@@ -369,6 +384,12 @@ async function deleteCurrent() {
   const d = S.current;
   if (!d || S.sel.kind === "trash") return;
   const idx = S.messages.findIndex((m) => m.id === d.id);
+  if (idx < 0) {
+    toast("Ce message ne figure plus dans la liste. Sélectionnez-le à nouveau avant de le supprimer.");
+    return;
+  }
+  ++readerRequest;
+  ++listRequest;
   S.messages.splice(idx, 1);
   const next = S.messages[idx] || S.messages[idx - 1];
   S.current = null;
@@ -480,15 +501,36 @@ function openCompose(init) {
     c.to = $("#c-to", box).value; c.cc = $("#c-cc", box).value; c.bcc = $("#c-bcc", box).value;
     c.subject = $("#c-subj", box).value; c.body = $("#c-body", box).value;
   };
-  const isEmpty = () => !c.to.trim() && !c.subject.trim() && !c.body.replace(accById(c.accountId)?.signature || "", "").trim();
+  const isEmpty = () => !c.cc.trim() && !c.bcc.trim() && !c.attachments.length && !c.forwardAtts.length && !c.to.trim() && !c.subject.trim() && !c.body.replace(accById(c.accountId)?.signature || "", "").trim();
   const draftData = () => ({ accountId: c.accountId, to: c.to, cc: c.cc, bcc: c.bcc, subject: c.subject, body: c.body, inReplyTo: c.inReplyTo, references: c.references, attachments: c.attachments, forwardOf: c.forwardOf, forwardAtts: c.forwardAtts });
-  const saveDraft = debounce(async () => {
-    read();
-    if (isEmpty()) return;
-    c.draftId = await api("save_draft", { id: c.draftId, data: draftData() }, { quiet: true }).catch(() => c.draftId);
-    const info = $("#c-info", box);
-    if (info) info.textContent = `Brouillon enregistré localement à ${fmtHM()}`;
-  }, 2000);
+  let timer, busy = false, pending = Promise.resolve();
+  const persist = () => {
+    const data = structuredClone(draftData());
+    const job = pending.then(async () => {
+      c.draftId = await api("save_draft", { id: c.draftId, data }, { quiet: true });
+    });
+    pending = job.catch(() => {}); // La sauvegarde suivante peut réessayer.
+    return job;
+  };
+  const setBusy = (value) => {
+    busy = box.inert = value;
+    clearTimeout(timer);
+  };
+  const saveDraft = () => {
+    if (busy) return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      read();
+      if (isEmpty()) return;
+      const info = $("#c-info", box);
+      try {
+        await persist();
+        if (info) info.textContent = `Brouillon enregistré localement à ${fmtHM()}`;
+      } catch {
+        if (info) info.textContent = "Échec de la sauvegarde locale.";
+      }
+    }, 2000);
+  };
   box.addEventListener("input", saveDraft);
 
   const suggest = debounce(async (input) => {
@@ -503,18 +545,26 @@ function openCompose(init) {
 
   box.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
-    if (!b) return;
+    if (!b || busy) return;
     if (b.dataset.rm) { c.attachments.splice(Number(b.dataset.rm), 1); renderAtts(); saveDraft(); return; }
     switch (b.dataset.c) {
-      case "close":
+      case "close": {
         read();
-        closeOverlay();
-        if (!isEmpty()) {
-          await api("save_draft", { id: c.draftId, data: draftData() }, { quiet: true }).catch(() => {});
-          toast("Brouillon conservé dans « Brouillons locaux ».");
-          if (S.sel.kind === "drafts") loadMessages();
+        setBusy(true);
+        const save = !isEmpty();
+        try {
+          if (save) await persist();
+          else await pending;
+        } catch {
+          setBusy(false);
+          toast("Enregistrement impossible. Le brouillon reste ouvert.", 7000);
+          return;
         }
+        closeOverlay();
+        if (save) toast("Brouillon conservé dans « Brouillons locaux ».");
+        if (S.sel.kind === "drafts") loadMessages();
         break;
+      }
       case "cc":
         $$(".cc-row", box).forEach((r) => (r.style.display = "")); b.style.display = "none"; break;
       case "attach": {
@@ -525,6 +575,8 @@ function openCompose(init) {
       case "send": {
         read();
         if (!c.to.trim() && !c.cc.trim() && !c.bcc.trim()) { toast("Indiquez au moins un destinataire."); $("#c-to", box).focus(); return; }
+        setBusy(true);
+        await pending;
         b.disabled = true; b.innerHTML = `${icon("send", "s")}Envoi…`;
         try {
           await api("send", { outgoing: {
@@ -532,11 +584,13 @@ function openCompose(init) {
             in_reply_to: c.inReplyTo, references: c.references,
             attachments: c.attachments.map((path) => ({ path })), forward_of: c.forwardOf,
           } });
-          if (c.draftId) api("delete_draft", { id: c.draftId }, { quiet: true }).catch(() => {});
+          const removed = !c.draftId || await api("delete_draft", { id: c.draftId }, { quiet: true })
+            .then(() => true, () => false);
           closeOverlay();
-          toast("Message envoyé.");
+          toast(removed ? "Message envoyé." : "Message envoyé. Le brouillon local reste à supprimer.");
           loadFolders(); loadMessages();
         } catch {
+          setBusy(false); saveDraft();
           b.disabled = false; b.innerHTML = `${icon("send", "s")}Envoyer`;
         }
         break;
