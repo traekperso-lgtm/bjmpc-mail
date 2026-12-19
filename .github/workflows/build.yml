@@ -6,6 +6,7 @@ name: Compiler BJMPC Mail
 on:
   workflow_dispatch:
   push:
+    branches: ["codex/fiabilite-mail"]
     tags: ["v*"]
 
 jobs:
@@ -39,6 +40,11 @@ jobs:
 
       - name: Outils Tauri
         run: npm ci
+
+      - name: Tests de navigation et de rédaction
+        run: |
+          node tests/test-mail.cjs
+          node tests/test-brouillons.cjs
 
       - name: Tests du moteur
         run: cargo test -p bjmpc-mail-core

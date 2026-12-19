@@ -367,22 +367,6 @@ impl Archive {
         }
 
         let s = mime::summarize(raw);
-        // Copie locale d'un message envoyé : remplacée par la version du serveur.
-        if !s.message_id.is_empty() && !remote_id.starts_with("local:") {
-            let db = self.db();
-            let placeholder: Option<(i64, String)> = db
-                .query_row(
-                    "SELECT id, path FROM messages WHERE folder_id = ?1 AND message_id = ?2 AND remote_id LIKE 'local:%'",
-                    params![folder_id, s.message_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
-            if let Some((old_id, old_path)) = placeholder {
-                db.execute("DELETE FROM messages_fts WHERE rowid = ?1", [old_id])?;
-                db.execute("DELETE FROM messages WHERE id = ?1", [old_id])?;
-                let _ = std::fs::remove_file(self.root.join(old_path));
-            }
-        }
         let folder_name: String = self.db().query_row("SELECT name FROM folders WHERE id = ?1", [folder_id], |r| r.get(0))?;
         let when = chrono::DateTime::from_timestamp(s.date, 0).unwrap_or_default();
         let rel: PathBuf = ["comptes", &safe_name(account_email), &safe_name(&folder_name), &when.format("%Y-%m").to_string()]
@@ -391,15 +375,20 @@ impl Archive {
         let file_name = format!("{}_{}.eml", when.format("%Y%m%d-%H%M%S"), &sha[..12]);
         let dir = self.root.join(&rel);
         std::fs::create_dir_all(&dir)?;
+        // Sérialiser la publication du fichier et le nettoyage des chemins partagés.
+        let mut db = self.db();
         let full = dir.join(&file_name);
         if !full.exists() {
             let tmp = dir.join(format!(".{file_name}.tmp"));
-            std::fs::write(&tmp, raw)?;
+            {
+                use std::io::Write;
+                let mut file = std::fs::File::create(&tmp)?;
+                file.write_all(raw)?;
+                file.sync_all()?;
+            }
             std::fs::rename(&tmp, &full)?;
         }
         let rel_path = rel.join(&file_name).to_string_lossy().replace('\\', "/");
-
-        let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
             "INSERT INTO messages(account_id, folder_id, remote_id, path, sha256, message_id, subject, from_name, from_addr,
@@ -415,7 +404,26 @@ impl Archive {
             "INSERT INTO messages_fts(rowid, subject, from_text, to_text, body) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![id, s.subject, format!("{} {}", s.from_name, s.from_addr), format!("{} {}", s.to_text, s.cc_text), s.search_body],
         )?;
+        // Retirer la copie provisoire seulement après insertion du message et de son index.
+        let mut obsolete = None;
+        if !s.message_id.is_empty() && !remote_id.starts_with("local:") {
+            let placeholder: Option<(i64, String)> = tx.query_row(
+                "SELECT id, path FROM messages WHERE folder_id = ?1 AND message_id = ?2 AND remote_id LIKE 'local:%' ORDER BY id LIMIT 1",
+                params![folder_id, s.message_id], |r| Ok((r.get(0)?, r.get(1)?)),
+            ).optional()?;
+            if let Some((old_id, old_path)) = placeholder {
+                tx.execute("DELETE FROM messages_fts WHERE rowid = ?1", [old_id])?;
+                tx.execute("DELETE FROM messages WHERE id = ?1", [old_id])?;
+                let shared: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM messages WHERE path = ?1)", [&old_path], |r| r.get(0),
+                )?;
+                if !shared { obsolete = Some(old_path); }
+            }
+        }
         tx.commit()?;
+        if let Some(path) = obsolete {
+            let _ = std::fs::remove_file(self.root.join(path));
+        }
         Ok(Saved { id, new: true })
     }
 
@@ -530,7 +538,8 @@ impl Archive {
             [id],
             |r| Ok((row_summary(r)?, r.get::<_, String>("cc_text")?, r.get::<_, String>("message_id")?, r.get::<_, String>("path")?, r.get::<_, String>("folder_name")?)),
         )?;
-        let raw = std::fs::read(self.root.join(&path)).unwrap_or_default();
+        let raw = std::fs::read(self.root.join(&path))
+            .with_context(|| format!("lecture impossible dans l’archive : {path}"))?;
         let b = mime::body(&raw);
         Ok(MessageDetail {
             summary,
@@ -717,6 +726,28 @@ mod tests {
         assert!(Path::new(&d.path).exists());
         assert_eq!(d.text.as_deref().map(str::trim), Some("remplacement du disque"));
         assert_eq!(a.folders("acc1").unwrap()[0].unread, 1);
+    }
+
+    #[test]
+    fn sent_copy_survives_failed_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Archive::open(dir.path()).unwrap();
+        let f = a.upsert_folder("acc", "Sent", "Sent", "sent").unwrap();
+        let local = eml("Unique", "texte local");
+        let remote = eml("Unique", "texte serveur");
+        let old = a.save_message("a@b.fr", "acc", f, "local:1", &local, true, false).unwrap();
+        a.db().execute_batch("CREATE TEMP TRIGGER fail_delete BEFORE DELETE ON messages
+            BEGIN SELECT RAISE(ABORT, 'simulation'); END;").unwrap();
+        assert!(a.save_message("a@b.fr", "acc", f, "1:2", &remote, true, false).is_err());
+        assert_eq!(a.raw(old.id).unwrap(), local);
+        assert_eq!(a.known_remote_ids(f).unwrap().len(), 1);
+        a.db().execute_batch("DROP TRIGGER fail_delete").unwrap();
+        let new = a.save_message("a@b.fr", "acc", f, "1:2", &remote, true, false).unwrap();
+        assert_eq!(a.raw(new.id).unwrap(), remote);
+        assert_eq!(a.known_remote_ids(f).unwrap().len(), 1);
+        assert!(a.locate(old.id).is_err());
+        std::fs::remove_file(a.locate(new.id).unwrap().3).unwrap();
+        assert!(a.message(new.id).is_err());
     }
 
     #[test]
